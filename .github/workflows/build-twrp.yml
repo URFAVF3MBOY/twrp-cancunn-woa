@@ -21,26 +21,20 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 340
     steps:
-      # Two earlier runs died with the runner out of DISK (repo sync + build need ~90 GB).
-      # This merges the root free space and /mnt into one LVM volume mounted at the workspace,
-      # with swap on it, and deletes the big preinstalled toolchains.
-      - name: Maximize build space
-        uses: easimon/maximize-build-space@v10
-        with:
-          root-reserve-mb: 20480
-          swap-size-mb: 12288
-          remove-dotnet: 'true'
-          remove-android: 'true'
-          remove-haskell: 'true'
-          remove-codeql: 'true'
-          remove-docker-images: 'true'
-
       - uses: actions/checkout@v4
         with:
           path: repo
 
-      - name: Disk / memory
-        run: df -h / "$GITHUB_WORKSPACE"; free -h
+      # Public runners: / has ~20 GB free, /mnt is a separate ~70 GB temp disk. Build and swap live on /mnt.
+      - name: Free / and prepare /mnt
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup
+          sudo docker image prune --all --force || true
+          sudo swapoff -a || true
+          sudo rm -f /mnt/swapfile
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          sudo mkdir -p /mnt/twrp && sudo chown "$USER" /mnt/twrp
+          df -h / /mnt; free -h; nproc
 
       - name: Install build deps
         run: |
@@ -53,14 +47,14 @@ jobs:
 
       - name: Sync TWRP minimal manifest
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/twrp" && cd "$GITHUB_WORKSPACE/twrp"
+          cd /mnt/twrp
           ~/bin/repo init --depth=1 -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_aosp.git -b ${{ inputs.manifest_branch }}
           ~/bin/repo sync -c -j$(nproc) --force-sync --no-clone-bundle --no-tags --optimized-fetch --prune
           df -h /
 
       - name: Device tree + WoA overlay
         run: |
-          cd "$GITHUB_WORKSPACE/twrp"
+          cd /mnt/twrp
           git clone --depth=1 -b ${{ inputs.device_branch }} ${{ inputs.device_tree }} device/motorola/cancunn
           cp -rv $GITHUB_WORKSPACE/repo/twrp/overlay/. device/motorola/cancunn/recovery/root/
           cat $GITHUB_WORKSPACE/repo/twrp/init.recovery.woa.rc.append >> device/motorola/cancunn/recovery/root/init.recovery.mt6855.rc
@@ -68,7 +62,7 @@ jobs:
 
       - name: Build
         run: |
-          cd "$GITHUB_WORKSPACE/twrp"
+          cd /mnt/twrp
           export ALLOW_MISSING_DEPENDENCIES=true
           source build/envsetup.sh
           lunch twrp_cancunn-eng
@@ -77,7 +71,7 @@ jobs:
 
       - name: Collect
         run: |
-          mkdir out && cp "$GITHUB_WORKSPACE/twrp/out/target/product/cancunn/vendor_boot.img" out/twrp-cancunn-woa-vendor_boot.img
+          mkdir out && cp /mnt/twrp/out/target/product/cancunn/vendor_boot.img out/twrp-cancunn-woa-vendor_boot.img
           sha256sum out/* | tee out/SHA256SUMS
 
       - uses: actions/upload-artifact@v4
