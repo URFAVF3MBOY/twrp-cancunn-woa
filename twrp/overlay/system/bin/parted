@@ -1,0 +1,4 @@
+#!/system/bin/sh
+# Run a /woa tool (op7 WoA prebuilts) with its bundled libraries.
+export LD_LIBRARY_PATH=/woa/lib:/system/lib64:/vendor/lib64
+exec "/woa/bin/$(basename "$0")" "$@"

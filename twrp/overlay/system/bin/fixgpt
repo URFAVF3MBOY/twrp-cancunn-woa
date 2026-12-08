@@ -1,0 +1,5 @@
+#!/system/bin/sh
+# op7 'fixgpt' moved the GPT entry arrays because Windows 11 24H2 rewrote Qualcomm phone GPTs
+# when the WHOLE disk was exposed over mass storage. Our msc exposes single partitions only,
+# so this is not needed and is deliberately NOT run automatically. It only prints the tables.
+for d in /dev/block/sd?; do echo "== $d"; LD_LIBRARY_PATH=/woa/lib /woa/bin/gdisk -l $d 2>/dev/null | sed -n '1,12p'; done

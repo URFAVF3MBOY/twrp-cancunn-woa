@@ -1,0 +1,8 @@
+
+# --- moto-windows: make the bundled WoA tools executable (ramdisk files outside system/bin are 0644)
+on init
+    chmod 0755 /woa/bin/gdisk
+    chmod 0755 /woa/bin/sgdisk
+    chmod 0755 /woa/bin/parted
+    chmod 0755 /woa/bin/mkfs.fat
+    chmod 0755 /woa/bin/mkfs.ntfs
